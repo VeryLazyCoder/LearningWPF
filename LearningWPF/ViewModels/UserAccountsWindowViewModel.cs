@@ -1,25 +1,28 @@
-﻿using GalaSoft.MvvmLight.Command;
+﻿using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Windows.Input;
+using GalaSoft.MvvmLight.Command;
+using LearningWPF.Data.Models;
+using LearningWPF.Data.Services;
 using LearningWPF.Infrastructure;
 using LearningWPF.Models.DBData;
 using LearningWPF.ViewModels.ViewModelBase;
-using System;
-using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows.Input;
 
 namespace LearningWPF.ViewModels
 {
     internal class UserAccountsWindowViewModel : ViewModel
     {
-        public ObservableCollection<UserAccount> Accounts { get; }
+        public ObservableCollection<UserAccount> Accounts { get; } = new();
 
         private bool _isCreatingAccountMode;
         private bool _isAnyAccountAvailable;
-        private string _nickName;
-        private readonly AuthorizationHandler _handler;
+        private string _nickName = string.Empty;
+        private UserAccount? _chosenAccount;
+        private readonly IAuthService _authService;
 
-        public UserAccount ChosenAccount
+        public UserAccount? ChosenAccount
         {
             get => _chosenAccount;
             set => Set(ref _chosenAccount, value);
@@ -49,32 +52,39 @@ namespace LearningWPF.ViewModels
         public ICommand ConfirmNewAccountCommand { get; }
         public ICommand SwitchToMenuScreenCommand { get; }
 
-
-        private UserAccount _chosenAccount;
-        public UserAccountsWindowViewModel(AuthorizationHandler handler)
+        public UserAccountsWindowViewModel(
+            IAuthService authService,
+            IReadOnlyList<GameAccountDto> existingAccounts)
         {
-            _handler = handler;
-            var accounts = _handler.GetConnectedToUserAccounts();
-            if (accounts.Any())
+            _authService = authService;
+
+            foreach (var dto in existingAccounts)
             {
-                ChosenAccount = accounts[0];
+                Accounts.Add(new UserAccount(dto.Id, dto.NickName, dto.Level));
+            }
+
+            if (Accounts.Any())
+            {
+                ChosenAccount = Accounts[0];
                 IsAnyAccountAvailable = true;
             }
-            Accounts = new ObservableCollection<UserAccount>(accounts);
-            ConfirmChosenAccountCommand =
-                new RelayCommand(() =>
-                {
-                    if (!IsAnyAccountAvailable) return;
-                    ChosenAccount.Register();
-                    new SwitchToMenuWindowCommand().Execute(null);
-                });
+
+            ConfirmChosenAccountCommand = new RelayCommand(() =>
+            {
+                if (!IsAnyAccountAvailable || ChosenAccount is null) return;
+                ChosenAccount.Register();
+                new SwitchToMenuWindowCommand().Execute(null);
+            });
+
             CreateNewAccountCommand = new RelayCommand(() => IsCreatingAccountMode = true);
             BackToAccountsCommand = new RelayCommand(() => IsCreatingAccountMode = false);
+
             ConfirmNewAccountCommand = new RelayCommand(async () =>
             {
                 try
                 {
-                    await Task.Run(() => _handler.CreateAndChooseGameAccount(NickName));
+                    var created = await _authService.CreateAccountAsync(CurrentUser.UserID, NickName);
+                    new UserAccount(created.Id, created.NickName, created.Level).Register();
                     new SwitchToMenuWindowCommand().Execute(null);
                 }
                 catch (Exception e)
@@ -82,6 +92,7 @@ namespace LearningWPF.ViewModels
                     new ShowMessageBoxCommand().Execute(e.Message);
                 }
             });
+
             SwitchToMenuScreenCommand = new RelayCommand(() =>
             {
                 if (IsCreatingAccountMode)
@@ -91,7 +102,7 @@ namespace LearningWPF.ViewModels
             });
         }
 
-        public UserAccountsWindowViewModel()
+        public UserAccountsWindowViewModel() : this(AppServices.AuthService, Array.Empty<GameAccountDto>())
         {
         }
     }

@@ -1,0 +1,23 @@
+services:
+  postgres:
+    build:
+      context: ./docker/postgres
+      dockerfile: Dockerfile
+    container_name: brodilka-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-brodilka}
+      POSTGRES_USER: ${POSTGRES_USER:-brodilka}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-brodilka_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - brodilka_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-brodilka} -d $${POSTGRES_DB:-brodilka}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  brodilka_pgdata:

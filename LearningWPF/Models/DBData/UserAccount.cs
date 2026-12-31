@@ -1,10 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace LearningWPF.Models.DBData
+﻿namespace LearningWPF.Models.DBData
 {
     public class UserAccount
     {
@@ -17,7 +11,13 @@ namespace LearningWPF.Models.DBData
 
         public int ID { get; }
         public string NickName { get; }
-        public int Level { get; }
+        public int Level { get; private set; }
+
+        public void UpdateLevel(int newLevel)
+        {
+            if (newLevel >= 1)
+                Level = newLevel;
+        }
 
         public override string ToString()
         {

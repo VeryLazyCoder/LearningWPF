@@ -1,10 +1,6 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Configuration;
-using System.Data;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
+using LearningWPF.Infrastructure;
 
 namespace LearningWPF
 {
@@ -13,5 +9,23 @@ namespace LearningWPF
     /// </summary>
     public partial class App : Application
     {
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+
+            try
+            {
+                AppServices.Initialize();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Не удалось инициализировать базу данных ({AppServices.DatabaseOptions.Provider}):\n{ex.Message}",
+                    "Ошибка базы данных",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                Shutdown(1);
+            }
+        }
     }
 }

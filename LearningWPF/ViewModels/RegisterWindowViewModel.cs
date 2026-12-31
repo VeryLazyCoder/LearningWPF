@@ -1,25 +1,22 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using GalaSoft.MvvmLight.Command;
+using LearningWPF.Data.Services;
 using LearningWPF.Infrastructure;
 using LearningWPF.Models.DBData;
 using LearningWPF.ViewModels.ViewModelBase;
 using LearningWPF.Views;
-using static System.Formats.Asn1.AsnWriter;
 
 namespace LearningWPF.ViewModels
 {
     internal class RegisterWindowViewModel : ViewModel
     {
-        private string _userName;
-        private string _password;
-        private string _userLogin;
+        private readonly IAuthService _authService;
+        private string _userName = string.Empty;
+        private string _password = string.Empty;
+        private string _userLogin = string.Empty;
         private bool _isRegisterMode;
         private bool _isAuthorizationMode;
         private bool _isStartMode = true;
@@ -67,22 +64,28 @@ namespace LearningWPF.ViewModels
         public ICommand ToStartGridCommand { get; }
         public ICommand MoveFocusCommand { get; }
 
-        public RegisterWindowViewModel()
+        public RegisterWindowViewModel() : this(AppServices.AuthService)
         {
+        }
+
+        public RegisterWindowViewModel(IAuthService authService)
+        {
+            _authService = authService;
+
             ToRegistrationGridCommand = new RelayCommand(() =>
             {
                 IsStartMode = false;
                 IsRegisterMode = true;
-                var nameBox = Application.Current.MainWindow.FindName("NameBox") as TextBox;
-                nameBox.Focus();
+                if (Application.Current.MainWindow?.FindName("NameBox") is TextBox nameBox)
+                    nameBox.Focus();
             });
 
             ToAuthorizationGridCommand = new RelayCommand(() =>
             {
                 IsStartMode = false;
                 IsAuthorizationMode = true;
-                var loginBox = Application.Current.MainWindow.FindName("LoginBox") as TextBox;
-                loginBox.Focus();
+                if (Application.Current.MainWindow?.FindName("LoginBox") is TextBox loginBox)
+                    loginBox.Focus();
             });
 
             ToStartGridCommand = new RelayCommand(() =>
@@ -94,11 +97,11 @@ namespace LearningWPF.ViewModels
 
             SignInCommand = new RelayCommand(async () =>
             {
-
                 try
                 {
-                    var handler = await Task.Run(() => AuthorizationHandler.SignIn(UserLogin, Password));
-                    SwitchToUserAccountsWindow(handler);
+                    var user = await _authService.SignInAsync(UserLogin, Password);
+                    CurrentUser.UserID = user.Id;
+                    await SwitchToUserAccountsWindowAsync();
                 }
                 catch (Exception e)
                 {
@@ -106,13 +109,14 @@ namespace LearningWPF.ViewModels
                 }
             });
 
-            SignUpCommand = new RelayCommand(() =>
+            SignUpCommand = new RelayCommand(async () =>
             {
                 try
                 {
-                    var handler = AuthorizationHandler.SignUp(UserName, UserLogin, Password);
+                    var user = await _authService.SignUpAsync(UserName, UserLogin, Password);
+                    CurrentUser.UserID = user.Id;
                     new ShowMessageBoxCommand().Execute("Вы успешно зарегистрировались");
-                    SwitchToUserAccountsWindow(handler);
+                    await SwitchToUserAccountsWindowAsync();
                 }
                 catch (Exception e)
                 {
@@ -122,10 +126,13 @@ namespace LearningWPF.ViewModels
 
             MoveFocusCommand = new RelayCommand<KeyEventArgsInfo>((e) =>
             {
-                if (e.PressedKey != Key.Enter)
+                if (e is null || e.PressedKey != Key.Enter)
                     return;
 
                 var window = Application.Current.MainWindow;
+                if (window is null)
+                    return;
+
                 switch (e.Source)
                 {
                     case "LoginBox":
@@ -156,10 +163,11 @@ namespace LearningWPF.ViewModels
             });
         }
 
-        private void SwitchToUserAccountsWindow(AuthorizationHandler handler)
+        private async System.Threading.Tasks.Task SwitchToUserAccountsWindowAsync()
         {
-            var viewModel = new UserAccountsWindowViewModel(handler);
-            var secondWindow = new UserAccountsWindow()
+            var accounts = await _authService.GetAccountsAsync(CurrentUser.UserID);
+            var viewModel = new UserAccountsWindowViewModel(_authService, accounts);
+            var secondWindow = new UserAccountsWindow
             {
                 DataContext = viewModel
             };

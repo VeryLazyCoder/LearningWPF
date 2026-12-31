@@ -361,3 +361,13 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+
+# Local environment secrets and SQLite databases
+.env
+*.db
+*.db-shm
+*.db-wal
+
+# JetBrains Rider
+.idea/

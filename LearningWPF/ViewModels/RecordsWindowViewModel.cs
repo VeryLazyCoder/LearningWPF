@@ -1,23 +1,32 @@
-﻿using GalaSoft.MvvmLight.Command;
-using LearningWPF.Infrastructure;
-using LearningWPF.Models;
-using LearningWPF.ViewModels.ViewModelBase;
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using GalaSoft.MvvmLight.Command;
+using LearningWPF.Data.Models;
+using LearningWPF.Data.Services;
+using LearningWPF.Infrastructure;
+using LearningWPF.Models;
+using LearningWPF.Models.DBData;
+using LearningWPF.ViewModels.ViewModelBase;
 
 namespace LearningWPF.ViewModels
 {
     internal class RecordsWindowViewModel : ViewModel
     {
-        public ObservableCollection<string> Filters { get; } = new ()
+        private static readonly Dictionary<string, RecordFilterScope> FilterMap = new()
         {
-            "Показывать рекорды только этого аккаунта",
-            "Показывать все ваши рекорды",
-            "Показывать рекорды других пользователей",
+            ["Показывать рекорды только этого аккаунта"] = RecordFilterScope.CurrentAccount,
+            ["Показывать все ваши рекорды"] = RecordFilterScope.AllUserAccounts,
+            ["Показывать рекорды других пользователей"] = RecordFilterScope.Global
         };
+
+        private readonly IRecordsService _recordsService;
+
+        public ObservableCollection<string> Filters { get; } = new(FilterMap.Keys);
+
         private string _title = "Нажмите кнопку и здесь будут рекорды";
         private string _chosenFilter;
 
@@ -33,23 +42,54 @@ namespace LearningWPF.ViewModels
             set => Set(ref _chosenFilter, value);
         }
 
-        public ICommand ShowRecordsCommand { get; private set; }
+        public ICommand ShowRecordsCommand { get; }
 
-        public RecordsWindowViewModel() 
+        public RecordsWindowViewModel() : this(AppServices.RecordsService)
         {
-            ShowRecordsCommand =
-                new RelayCommand<string>(async (a) => await ShowRecordsAsync(int.Parse(a)));
-            ChosenFilter = Filters[0];
         }
 
-        private async Task ShowRecordsAsync(int mapID)
+        public RecordsWindowViewModel(IRecordsService recordsService)
+        {
+            _recordsService = recordsService;
+            _chosenFilter = Filters[0];
+            ShowRecordsCommand =
+                new RelayCommand<string>(async mapParam =>
+                {
+                    if (int.TryParse(mapParam, out var mapId))
+                        await ShowRecordsAsync(mapId);
+                });
+        }
+
+        private async Task ShowRecordsAsync(int mapId)
         {
             Title = "Подождите, рекорды загружаются...";
 
-            var records = await Task.Run(() => RecordsRepository.LoadRecords(mapID, ChosenFilter));
+            try
+            {
+                var scope = FilterMap.TryGetValue(ChosenFilter, out var parsed)
+                    ? parsed
+                    : RecordFilterScope.Global;
 
-            var message = string.Join(Environment.NewLine, records.Select(x => x.ToString()));
-            Title = message;
+                var records = await _recordsService.GetTopRecordsAsync(
+                    mapNumber: mapId,
+                    scope: scope,
+                    userId: CurrentUser.UserID,
+                    accountId: CurrentUser.Account?.ID);
+
+                if (records.Count == 0)
+                {
+                    Title = "Рекордов для выбранной карты и фильтра пока нет.";
+                    return;
+                }
+
+                Title = string.Join(
+                    Environment.NewLine,
+                    records.Select(dto => UserData.FromDto(dto).ToString()));
+            }
+            catch (Exception ex)
+            {
+                Title = $"Ошибка загрузки рекордов: {ex.Message}";
+            }
         }
     }
 }
